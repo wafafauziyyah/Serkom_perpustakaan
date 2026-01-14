@@ -61,117 +61,105 @@
                 </div>
             </div>
 
-            {{-- ALERT INFO --}}
-            <div class="bg-yellow-50 border-l-4 border-yellow-400 p-4 mb-6 rounded-r-lg shadow-sm">
-                <div class="flex">
-                    <div class="flex-shrink-0"><svg class="h-5 w-5 text-yellow-400" viewBox="0 0 20 20" fill="currentColor">
-                            <path fill-rule="evenodd"
-                                d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z"
-                                clip-rule="evenodd" />
-                        </svg></div>
-                    <div class="ml-3">
-                        <p class="text-sm text-yellow-700">
-                            <span class="font-bold">Info Tagihan:</span> Denda keterlambatan sebesar <span
-                                class="font-bold text-red-600">Rp 5.000 / hari</span>. Mohon lunasi tagihan agar buku dapat
-                            dikembalikan.
-                        </p>
-                    </div>
-                </div>
-            </div>
-
             {{-- TAB 1: SEDANG DIPINJAM --}}
             <div x-show="activeTab === 'active'" class="space-y-6" x-transition>
                 @if (count($activeLoans) > 0)
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                         @foreach ($activeLoans as $loan)
                             @php
-                                $tglKembali = \Carbon\Carbon::parse($loan->tanggal_pengembalian)->startOfDay();
-                                $hariIni = now()->startOfDay();
-                                $selisihHari = $hariIni->diffInDays($tglKembali, false);
-                                $dendaTampil = $loan->jumlah_denda;
+                                $now = now();
+                                $jatuhTempo = \Carbon\Carbon::parse($loan->tanggal_pengembalian);
+
+                                // Logic Cek Waktu
+                                $isOverdue = $now->greaterThan($jatuhTempo);
+                                $diff = $now->diff($jatuhTempo);
                             @endphp
 
                             <div
-                                class="bg-white rounded-xl shadow-sm border {{ $loan->status == 'telat' ? 'border-red-300 ring-2 ring-red-100' : 'border-gray-100' }} overflow-hidden flex flex-col sm:flex-row transition group">
+                                class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden flex flex-col sm:flex-row">
 
-                                {{-- Cover --}}
-                                <div class="w-full sm:w-32 h-48 sm:h-auto bg-gray-200 flex-shrink-0 relative">
+                                {{-- COVER --}}
+                                <div class="w-full sm:w-32 h-48 sm:h-auto bg-gray-200 flex-shrink-0">
                                     @if (str_starts_with($loan->book->cover, 'http'))
                                         <img src="{{ $loan->book->cover }}" class="w-full h-full object-cover">
                                     @else
                                         <img src="{{ asset('storage/' . $loan->book->cover) }}"
                                             class="w-full h-full object-cover">
                                     @endif
-
-                                    @if ($loan->status == 'telat')
-                                        <div
-                                            class="absolute top-0 left-0 w-full h-full bg-red-900/40 flex items-center justify-center">
-                                            <span
-                                                class="bg-red-600 text-white text-xs font-bold px-3 py-1 rounded-full shadow-lg animate-pulse">DENDA</span>
-                                        </div>
-                                    @endif
                                 </div>
 
-                                {{-- Info --}}
+                                {{-- INFO --}}
                                 <div class="p-5 flex-1 flex flex-col justify-between">
                                     <div>
-                                        <h3 class="font-bold text-slate-800 text-lg">{{ $loan->book->title }}</h3>
+                                        <h3 class="font-bold text-slate-800 text-lg">
+                                            {{ $loan->book->title }}
+                                        </h3>
 
-                                        @if ($loan->status == 'telat')
-                                            <div class="mt-2 p-3 bg-red-50 rounded-lg border border-red-100">
-                                                <div class="flex justify-between text-sm text-red-800">
-                                                    <span>Terlambat:</span>
-                                                    <span class="font-bold">{{ abs($selisihHari) }} Hari</span>
-                                                </div>
-                                                <div
-                                                    class="flex justify-between text-sm text-red-800 border-t border-red-200 mt-1 pt-1">
-                                                    <span>Denda:</span>
-                                                    <span class="font-extrabold text-lg">Rp
-                                                        {{ number_format(abs($dendaTampil), 0, ',', '.') }}</span>
-                                                </div>
-                                            </div>
-                                        @else
-                                            <p class="text-xs text-slate-500 mt-1">Jatuh Tempo: <span
-                                                    class="font-bold text-slate-700">{{ $tglKembali->format('d M Y') }}</span>
-                                            </p>
+                                        <p class="text-xs text-slate-500 mt-1">
+                                            Jatuh Tempo:
+                                            <span class="font-bold text-slate-700">
+                                                {{ $jatuhTempo->format('d M Y H:i') }}
+                                            </span>
+                                        </p>
+
+                                        {{-- LOGIK SISA WAKTU PRESISI (HARI, JAM, MENIT) --}}
+                                        @if ($loan->status === 'telat')
+                                            {{-- Sudah ditandai telat oleh Controller --}}
                                             <p
-                                                class="text-xs {{ $selisihHari < 3 ? 'text-orange-500' : 'text-emerald-500' }} font-bold mt-1">
-                                                (Sisa {{ $selisihHari }} Hari)
+                                                class="text-xs text-red-600 font-bold mt-1 bg-red-50 inline-block px-2 py-1 rounded border border-red-100">
+                                                ⚠️ Terlambat (Denda: Rp
+                                                {{ number_format($loan->jumlah_denda, 0, ',', '.') }})
+                                            </p>
+                                        @elseif ($isOverdue)
+                                            {{-- Telat secara waktu tapi belum refresh --}}
+                                            <p class="text-xs text-red-500 font-bold mt-1 animate-pulse">
+                                                Waktu habis! (Memproses denda...)
+                                            </p>
+                                        @elseif ($diff->days > 0)
+                                            {{-- Sisa Hari --}}
+                                            <p class="text-xs text-emerald-600 font-bold mt-1">
+                                                (Sisa {{ $diff->days }} hari {{ $diff->h }} jam)
+                                            </p>
+                                        @elseif ($diff->h > 0)
+                                            {{-- Sisa Jam --}}
+                                            <p class="text-xs text-orange-500 font-bold mt-1">
+                                                (Sisa {{ $diff->h }} jam {{ $diff->i }} menit)
+                                            </p>
+                                        @else
+                                            {{-- Sisa Menit --}}
+                                            <p class="text-xs text-orange-500 font-bold mt-1">
+                                                (Kurang dari {{ $diff->i }} menit lagi)
                                             </p>
                                         @endif
                                     </div>
 
+                                    {{-- ACTION --}}
                                     <div class="mt-4 flex flex-col gap-2">
-                                        @if ($loan->status == 'telat')
-                                            {{-- TOMBOL BAYAR --}}
-                                            <button
+                                        <a href="{{ route('pinjaman.baca', $loan->book->id) }}" target="_blank"
+                                            class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-lg font-bold text-sm text-center">
+                                            Baca E-Book
+                                        </a>
+
+                                        {{-- LOGIKA TOMBOL: Jika Telat -> Trigger Modal, Jika Tidak -> Submit Form --}}
+                                        @if ($loan->status === 'telat' || $loan->jumlah_denda > 0)
+                                            <button type="button"
                                                 @click="
-                                                    showModal = true;
-                                                    selectedDenda = {{ abs($loan->jumlah_denda) }};
                                                     selectedId = {{ $loan->id }};
-                                                    bookTitle = '{{ $loan->book->title }}';
-                                                    paymentMethod = null;
-                                                    orderId = 'INV-' + Math.floor(Math.random() * 1000000);
+                                                    selectedDenda = {{ $loan->jumlah_denda }};
+                                                    bookTitle = '{{ addslashes($loan->book->title) }}';
+                                                    orderId = 'INV-{{ $loan->id }}-{{ now()->timestamp }}';
+                                                    showModal = true;
                                                 "
-                                                class="w-full bg-red-600 hover:bg-red-700 text-white py-2 rounded-lg font-bold text-sm shadow-md shadow-red-200 transition flex items-center justify-center gap-2">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor"
-                                                    viewBox="0 0 24 24">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                                        d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z">
-                                                    </path>
-                                                </svg>
-                                                Bayar Denda
+                                                class="w-full bg-red-600 hover:bg-red-700 text-white py-2 rounded-lg font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-red-500/20">
+                                                Bayar & Kembalikan
                                             </button>
                                         @else
-                                            {{-- TOMBOL NORMAL --}}
-                                            <a href="{{ route('pinjaman.baca', $loan->book->id) }}" target="_blank"
-                                                class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-lg font-bold text-sm text-center transition">Baca
-                                                E-Book</a>
                                             <form action="{{ route('pinjaman.kembalikan', $loan->id) }}" method="POST">
                                                 @csrf
-                                                <button type="submit"
-                                                    class="w-full border border-slate-300 hover:bg-slate-50 text-slate-600 py-2 rounded-lg font-bold text-sm transition"
-                                                    onclick="return confirm('Kembalikan buku ini?')">Kembalikan</button>
+                                                <button type="submit" onclick="return confirm('Kembalikan buku ini?')"
+                                                    class="w-full border border-slate-300 hover:bg-slate-50 text-slate-600 py-2 rounded-lg font-bold text-sm">
+                                                    Kembalikan
+                                                </button>
                                             </form>
                                         @endif
                                     </div>
@@ -180,12 +168,11 @@
                         @endforeach
                     </div>
                 @else
-                    {{-- EMPTY STATE: IDENTIK DENGAN HALAMAN FAVORIT (image_abb127.png) --}}
+                    {{-- EMPTY STATE --}}
                     <div
                         class="bg-white rounded-[2rem] p-16 text-center shadow-sm border border-slate-100 max-w-4xl mx-auto mt-10">
                         <div
                             class="w-24 h-24 bg-blue-50 rounded-full flex items-center justify-center mx-auto mb-6 text-blue-500">
-                            {{-- Ikon Buku sebagai pengganti ikon hati --}}
                             <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                     d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253">
@@ -219,16 +206,30 @@
                             <tbody class="divide-y divide-gray-100">
                                 @forelse($historyLoans as $hist)
                                     <tr class="hover:bg-gray-50 transition">
-                                        <td class="px-6 py-4 font-bold text-slate-800">{{ $hist->book->title }}</td>
-                                        <td class="px-6 py-4">
-                                            {{ \Carbon\Carbon::parse($hist->tanggal_pengembalian)->format('d M Y') }}</td>
-                                        <td class="px-6 py-4"><span
-                                                class="bg-gray-100 text-gray-800 text-xs font-bold px-2.5 py-0.5 rounded-full uppercase">{{ $hist->status }}</span>
+                                        <td class="px-6 py-4 font-bold text-slate-800">
+                                            {{ $hist->book->title }}
                                         </td>
-                                        <td class="px-6 py-4 text-slate-600 font-medium">
+                                        <td class="px-6 py-4">
+                                            {{ \Carbon\Carbon::parse($hist->tanggal_pengembalian)->format('d M Y H:i') }}
+                                        </td>
+                                        <td class="px-6 py-4">
+                                            @if ($hist->status === 'telat')
+                                                <span
+                                                    class="bg-red-100 text-red-700 text-xs font-bold px-2.5 py-0.5 rounded-full">
+                                                    Telat
+                                                </span>
+                                            @else
+                                                <span
+                                                    class="bg-emerald-100 text-emerald-700 text-xs font-bold px-2.5 py-0.5 rounded-full">
+                                                    Selesai
+                                                </span>
+                                            @endif
+                                        </td>
+                                        <td class="px-6 py-4 font-medium">
                                             @if ($hist->jumlah_denda > 0)
-                                                <span class="text-red-600">Rp
-                                                    {{ number_format($hist->jumlah_denda, 0, ',', '.') }}</span>
+                                                <span class="text-red-600">
+                                                    Rp {{ number_format($hist->jumlah_denda, 0, ',', '.') }}
+                                                </span>
                                             @else
                                                 <span class="text-emerald-600">Gratis</span>
                                             @endif
@@ -236,7 +237,8 @@
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="4" class="px-6 py-8 text-center text-slate-400">Belum ada riwayat.
+                                        <td colspan="4" class="px-6 py-8 text-center text-slate-400">
+                                            Belum ada riwayat.
                                         </td>
                                     </tr>
                                 @endforelse
@@ -246,17 +248,13 @@
                 </div>
             </div>
 
-            {{--
-                ============================================
-                MODAL PEMBAYARAN "REAL"
-                ============================================
-            --}}
+            {{-- MODAL PEMBAYARAN --}}
             <div x-show="showModal"
                 class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" x-cloak>
                 <div
                     class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden transform transition-all flex flex-col max-h-[90vh]">
 
-                    {{-- 1. Header Modal --}}
+                    {{-- Header Modal --}}
                     <div class="px-6 py-4 border-b flex justify-between items-center bg-white sticky top-0 z-10">
                         <div>
                             <h3 class="text-lg font-bold text-slate-800">Pembayaran</h3>
@@ -265,15 +263,15 @@
                         <button @click="showModal = false" class="text-slate-400 hover:text-red-500 transition">
                             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M6 18L18 6M6 6l12 12"></path>
+                                    d="M6 18L18 6M6 6l12 12">
+                                </path>
                             </svg>
                         </button>
                     </div>
 
-                    {{-- 2. Body Modal (Scrollable) --}}
+                    {{-- Body Modal --}}
                     <div class="p-0 overflow-y-auto bg-gray-50">
-
-                        {{-- Total Bayar Card --}}
+                        {{-- Total Bayar --}}
                         <div class="bg-white p-6 border-b border-gray-100">
                             <p class="text-xs text-slate-500 mb-1">Total Tagihan</p>
                             <div class="flex items-end gap-1">
@@ -291,19 +289,17 @@
                             </div>
                         </div>
 
-                        {{-- Pilihan Metode Pembayaran --}}
+                        {{-- Metode Pembayaran --}}
                         <div class="p-6">
                             <h4 class="font-bold text-slate-800 text-sm mb-3">Pilih Metode Pembayaran</h4>
-
                             <div class="space-y-4">
-                                {{-- 1. Virtual Account (Grid 2 Kolom) --}}
+                                {{-- Virtual Account --}}
                                 <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
                                     <div
                                         class="bg-gray-50 px-4 py-2 text-xs font-bold text-slate-500 uppercase tracking-wider border-b">
                                         Virtual Account</div>
                                     <div class="grid grid-cols-2 divide-x divide-gray-100">
-
-                                        {{-- BCA (Logo Eksternal) --}}
+                                        {{-- BCA --}}
                                         <div @click="paymentMethod = 'BCA VA'; vaNumber = '8800' + Math.floor(Math.random() * 1000000000)"
                                             class="p-4 cursor-pointer hover:bg-blue-50 transition flex flex-col items-center justify-center gap-2 h-24 text-center border-b border-gray-100"
                                             :class="paymentMethod === 'BCA VA' ?
@@ -312,8 +308,7 @@
                                                 class="h-6 w-auto object-contain" alt="BCA">
                                             <span class="text-xs font-bold text-slate-600">BCA</span>
                                         </div>
-
-                                        {{-- Mandiri (Logo Eksternal) --}}
+                                        {{-- Mandiri --}}
                                         <div @click="paymentMethod = 'MANDIRI VA'; vaNumber = '7001' + Math.floor(Math.random() * 1000000000)"
                                             class="p-4 cursor-pointer hover:bg-blue-50 transition flex flex-col items-center justify-center gap-2 h-24 text-center border-b border-gray-100"
                                             :class="paymentMethod === 'MANDIRI VA' ?
@@ -322,8 +317,7 @@
                                                 class="h-6 w-auto object-contain" alt="Mandiri">
                                             <span class="text-xs font-bold text-slate-600">Mandiri</span>
                                         </div>
-
-                                        {{-- BRI (Logo Eksternal) --}}
+                                        {{-- BRI --}}
                                         <div @click="paymentMethod = 'BRI VA'; vaNumber = '8888' + Math.floor(Math.random() * 1000000000)"
                                             class="p-4 cursor-pointer hover:bg-blue-50 transition flex flex-col items-center justify-center gap-2 h-24 text-center"
                                             :class="paymentMethod === 'BRI VA' ?
@@ -332,8 +326,7 @@
                                                 class="h-6 w-auto object-contain" alt="BRI">
                                             <span class="text-xs font-bold text-slate-600">BRI</span>
                                         </div>
-
-                                        {{-- BNI (Inline SVG - FIXED) --}}
+                                        {{-- BNI --}}
                                         <div @click="paymentMethod = 'BNI VA'; vaNumber = '9876' + Math.floor(Math.random() * 1000000000)"
                                             class="p-4 cursor-pointer hover:bg-blue-50 transition flex flex-col items-center justify-center gap-2 h-24 text-center"
                                             :class="paymentMethod === 'BNI VA' ?
@@ -347,8 +340,7 @@
                                             </svg>
                                             <span class="text-xs font-bold text-slate-600">BNI</span>
                                         </div>
-
-                                        {{-- BSI (Logo Eksternal) --}}
+                                        {{-- BSI --}}
                                         <div @click="paymentMethod = 'BSI VA'; vaNumber = '5555' + Math.floor(Math.random() * 1000000000)"
                                             class="p-4 cursor-pointer hover:bg-blue-50 transition flex flex-col items-center justify-center gap-2 h-24 text-center border-t border-gray-100"
                                             :class="paymentMethod === 'BSI VA' ?
@@ -357,8 +349,7 @@
                                                 class="h-6 w-auto object-contain" alt="BSI">
                                             <span class="text-xs font-bold text-slate-600">BSI</span>
                                         </div>
-
-                                        {{-- Permata (Inline SVG - FIXED) --}}
+                                        {{-- Permata --}}
                                         <div @click="paymentMethod = 'PERMATA VA'; vaNumber = '8989' + Math.floor(Math.random() * 1000000000)"
                                             class="p-4 cursor-pointer hover:bg-blue-50 transition flex flex-col items-center justify-center gap-2 h-24 text-center border-t border-gray-100"
                                             :class="paymentMethod === 'PERMATA VA' ?
@@ -372,13 +363,11 @@
                                         </div>
                                     </div>
                                 </div>
-
-                                {{-- 2. E-Wallet / QRIS --}}
+                                {{-- QRIS --}}
                                 <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
                                     <div
                                         class="bg-gray-50 px-4 py-2 text-xs font-bold text-slate-500 uppercase tracking-wider border-b">
                                         E-Wallet / QRIS</div>
-
                                     <div @click="paymentMethod = 'QRIS'; generateQR()"
                                         class="flex items-center justify-between p-4 cursor-pointer hover:bg-blue-50 transition"
                                         :class="paymentMethod === 'QRIS' ? 'bg-blue-50 border-l-4 border-l-blue-600' : ''">
@@ -403,7 +392,7 @@
                                 </div>
                             </div>
 
-                            {{-- INSTRUKSI PEMBAYARAN --}}
+                            {{-- INSTRUKSI VA / QRIS --}}
                             <div x-show="paymentMethod" x-transition
                                 class="mt-6 bg-white border border-blue-200 rounded-xl p-4 shadow-sm">
                                 {{-- Instruksi VA --}}
@@ -422,7 +411,6 @@
                                             sebelum 24 jam.</p>
                                     </div>
                                 </template>
-
                                 {{-- Instruksi QRIS --}}
                                 <template x-if="paymentMethod === 'QRIS'">
                                     <div class="text-center flex flex-col items-center">
@@ -438,13 +426,11 @@
                                     </div>
                                 </template>
                             </div>
-
                         </div>
                     </div>
 
-                    {{-- Modal Footer --}}
+                    {{-- Footer Modal --}}
                     <div class="p-4 bg-white border-t border-gray-200 shadow-[0_-5px_15px_rgba(0,0,0,0.05)] z-20">
-                        {{-- Menggunakan route name agar lebih aman --}}
                         <form :action="'{{ url('bayar-denda') }}/' + selectedId" method="POST"> @csrf
                             <input type="hidden" name="payment_method" :value="paymentMethod">
                             <button type="submit" :disabled="!paymentMethod"
