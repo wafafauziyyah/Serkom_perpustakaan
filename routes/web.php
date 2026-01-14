@@ -40,11 +40,7 @@ Route::controller(PublicBookController::class)->group(function () {
 });
 
 // AUTHENTICATION
-Route::controller(LoginController::class)->group(function () {
-    // PENTING: Gunakan nama 'login' agar dikenali middleware auth Laravel
-    Route::get('/login', 'index')->name('login.index')->name('login');
-    Route::post('/login', 'store')->name('login.store');
-});
+Route::resource('login', LoginController::class);
 
 Route::controller(RegisterController::class)->group(function () {
     Route::get('/register', 'index')->name('register');
